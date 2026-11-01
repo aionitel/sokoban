@@ -1,0 +1,94 @@
+# =========================
+# BUILD DIRECTORIES
+# =========================
+bin/
+build/
+out/
+debug/
+release/
+
+# =========================
+# COMPILED OBJECT & HEADER FILES
+# =========================
+*.o
+*.obj
+*.gch
+*.pch
+
+# =========================
+# COMPILED LIBRARIES
+# =========================
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+
+# =========================
+# EXECUTABLES & BINARIES
+# =========================
+*.exe
+*.out
+*.app
+# If your compiler drops executables directly in the root directory without extensions:
+# (Be careful with this one if you have scripts or non-compiled files)
+# /main
+# /app
+
+# =========================
+# BUILD SYSTEMS & MAKEFILES
+# =========================
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# Autotools / Make
+config.status
+config.log
+autom4te.cache/
+*.lo
+*.la
+
+# =========================
+# DEBUGGING & COVERAGE
+# =========================
+*.gcno
+*.gcda
+*.gcov
+*.su
+*.idb
+*.pdb
+*.ilk
+
+# =========================
+# IDEs & EDITORS (C-specific)
+# =========================
+# Visual Studio
+.vs/
+*.vcxproj.user
+*.suo
+
+# CLion / JetBrains
+.idea/
+# Vim / Neovim swap files
+[._]*.swp
+[._]*.swo
+[._]*.swn
+[._]*.sw[a-z]
+
+# Vim backup and undo files
+*~
+*.un~
+
+# General temporary files
+*.bak
+*.tmp
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

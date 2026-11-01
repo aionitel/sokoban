@@ -1,0 +1,38 @@
+CC = cl
+TARGET = build\win\game.exe
+
+SRC_FILES = src\main.c src\state.c src\animation.c src\light.c
+OBJS = build\win\obj\main.obj build\win\obj\state.obj build\win\obj\animation.obj build\win\obj\light.obj
+OBJ_DIR = build\win\obj
+
+PCH_HEADER = pch.h
+PCH_FILE = build\win\pch.pch
+PCH_OBJ = build\win\obj\pch.obj
+
+ALL_OBJS = $(PCH_OBJ) $(OBJS)
+
+WIN_FLAGS = /I.\inc /nologo /W0 /O2 /MD /D_CRT_SECURE_NO_WARNINGS /DdSINGLE /FI"$(PCH_HEADER)"
+WIN_LIBS = /LIBPATH:.\lib\win raylib.lib winmm.lib gdi32.lib user32.lib shell32.lib opengl32.lib kernel32.lib ode_single.lib
+
+all: setup_dirs $(TARGET)
+	xcopy /Y /D lib\win\ode_single.dll build\win
+	.\build\win\game.exe
+
+$(TARGET): $(ALL_OBJS)
+	link $(ALL_OBJS) /OUT:$(TARGET) /MACHINE:X64 /SUBSYSTEM:CONSOLE $(WIN_LIBS)
+
+# 1. Rule to CREATE the PCH
+$(PCH_OBJ): src\pch.c src\$(PCH_HEADER)
+	$(CC) $(WIN_FLAGS) /Yc"$(PCH_HEADER)" /Fp"$(PCH_FILE)" /c src\pch.c /Fo:"$(PCH_OBJ)"
+
+# 2. CORRECTED NMAKE Inference Rule to USE the PCH incrementally
+# Use $@ so NMAKE cleanly passes the exact target path (e.g., build\obj\main.obj) to MSVC
+{src}.c{build\win\obj}.obj:
+	$(CC) $(WIN_FLAGS) /Yu"$(PCH_HEADER)" /Fp"$(PCH_FILE)" /c $< /Fo"$@"
+
+setup_dirs:
+	@if not exist build mkdir build
+	@if not exist build\win\obj mkdir build\win\obj
+
+clean:
+	@if exist build rmdir /s /q build
