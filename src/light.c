@@ -1,36 +1,9 @@
 #include "pch.h"
-#include "state.h"
 #include "light.h"
 
-static shadow_depth_range = 1.0f;
+static int shadow_depth_range = 1.0f;
 
-// Shadow casters only (no grass).
-static void draw_shadow_casterss() {
-	for (int i = 0; i < state.level.entity_count; i++) {
-		Entity *e = &state.level.entities[i];
-		DrawModelEx(
-			e->model,
-			e->world_pos,
-			(Vector3){0.0f, 1.0f, 0.0f},
-			e->rotation.y,
-			Vector3All(0.55f),
-			WHITE
-		);
-	}
-	for (int x = 0; x < state.level.grid_size.x; x++) {
-		for (int z = 0; z < state.level.grid_size.y; z++) {
-			/*
-			DrawModel(
-				state.cube_model,
-				(Vector3){ x * TILE_SIZE, -0.05f, z * TILE_SIZE },
-				1.0f, DARKGREEN
-			);
-			*/
-		}
-	}
-}
-
-Matrix shadow_passs() {
+static Matrix shadow_pass(Level *level) {
 	// The depth texture is bound for sampling during the main pass. Unbind it
 	// so we never read from and write to it at the same time.
 	rlActiveTextureSlot(SHADOW_SLOT);
@@ -39,12 +12,12 @@ Matrix shadow_passs() {
 
 	// Bounding sphere of the level (tiles are centered on integer * TILE_SIZE).
 	Vector3 center = {
-		(state.level.grid_size.x - 1) * TILE_SIZE * 0.5f,
+		(level->grid_size.x - 1) * TILE_SIZE * 0.5f,
 		0.0f,
-		(state.level.grid_size.y - 1) * TILE_SIZE * 0.5f
+		(level->grid_size.y - 1) * TILE_SIZE * 0.5f
 	};
-	float w = state.level.grid_size.x * TILE_SIZE;
-	float d = state.level.grid_size.y * TILE_SIZE;
+	float w = level->grid_size.x * TILE_SIZE;
+	float d = level->grid_size.y * TILE_SIZE;
 	float r = 0.5f * sqrtf(w * w + d * d) + 2.0f;
 
 	// Light sits outside the sphere along light_dir (which points toward the light).
@@ -53,7 +26,7 @@ Matrix shadow_passs() {
 	float far_p = dist + r + 3.0f;
 	shadow_depth_range = far_p - near_p;
 
-	Vector3 dir = state.level.light_dir;
+	Vector3 dir = level->light_dir;
 	Vector3 up = (fabsf(dir.y) > 0.99f) ? (Vector3){ 0, 0, 1 } : (Vector3){ 0, 1, 0 };
 
 	Camera3D light_cam = { 0 };
@@ -66,11 +39,11 @@ Matrix shadow_passs() {
 	Matrix view = MatrixLookAt(light_cam.position, light_cam.target, light_cam.up);
 	Matrix proj = MatrixOrtho(-r, r, -r, r, near_p, far_p);   // tight near/far = good depth precision
 
-	BeginTextureMode(state.level.shadow_map);
+	BeginTextureMode(level->light.shadow_map);
 		ClearBackground(WHITE);
 		BeginMode3D(light_cam);
 			rlSetMatrixProjection(proj);   // override raylib's default 0.01..1000 ortho
-			draw_shadow_casterss();
+				draw(level);
 		EndMode3D();
 	EndTextureMode();
 
@@ -103,37 +76,38 @@ RenderTexture2D create_shadow_map() {
     return target;
 }
 
-void init_light() {
+void init_light(Light *light) {
 	RenderTexture2D shadow_map = create_shadow_map();
-	state.level.shadow_map = shadow_map;
+	light->shadow_map = shadow_map;
+	light->shadow_map = shadow_map;
 
 	// Shadow uniforms.
-	int vp_loc    = GetShaderLocation(state.shader, "lightVP");
-	int map_loc   = GetShaderLocation(state.shader, "shadowMap");
-	int texel_loc = GetShaderLocation(state.shader, "shadowTexel");
-	int bias_loc  = GetShaderLocation(state.shader, "shadowBias");
+	int vp_loc    = GetShaderLocation(light->shader, "lightVP");
+	int map_loc   = GetShaderLocation(light->shader, "shadowMap");
+	int texel_loc = GetShaderLocation(light->shader, "shadowTexel");
+	int bias_loc  = GetShaderLocation(light->shader, "shadowBias");
 
 	int slot = SHADOW_SLOT;
-	SetShaderValue(state.shader, map_loc, &slot, SHADER_UNIFORM_INT);
+	SetShaderValue(light->shader, map_loc, &slot, SHADER_UNIFORM_INT);
 	float texel = 1.0f / (float)SHADOWMAP_RES;
-	SetShaderValue(state.shader, texel_loc, &texel, SHADER_UNIFORM_FLOAT);
+	SetShaderValue(light->shader, texel_loc, &texel, SHADER_UNIFORM_FLOAT);
 
-	SetShaderValue(state.grass_shader, GetShaderLocation(state.grass_shader, "shadowMap"), &slot, SHADER_UNIFORM_INT);
-	SetShaderValue(state.grass_shader, GetShaderLocation(state.grass_shader, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
-	int g_vp_loc   = GetShaderLocation(state.grass_shader, "lightVP");
-	int g_bias_loc = GetShaderLocation(state.grass_shader, "shadowBias");
+	SetShaderValue(light->grass_shader, GetShaderLocation(light->grass_shader, "shadowMap"), &slot, SHADER_UNIFORM_INT);
+	SetShaderValue(light->grass_shader, GetShaderLocation(light->grass_shader, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
+	int g_vp_loc   = GetShaderLocation(light->grass_shader, "lightVP");
+	int g_bias_loc = GetShaderLocation(light->grass_shader, "shadowBias");
 
-	state.level.vp_loc = vp_loc;
-	state.level.bias_loc = bias_loc;
-	state.level.g_vp_loc = g_vp_loc;
-	state.level.g_bias_loc = g_bias_loc;
+	light->vp_loc = vp_loc;
+	light->bias_loc = bias_loc;
+	light->g_vp_loc = g_vp_loc;
+	light->g_bias_loc = g_bias_loc;
 }
 
-void update_light() {
-	Matrix light_vp = shadow_passs();
-	SetShaderValueMatrix(state.shader, state.level.vp_loc, light_vp);
+void update_light(Light *light, Level *level) {
+	Matrix light_vp = shadow_pass(level);
+	SetShaderValueMatrix(light->shader, light->vp_loc, light_vp);
 	float bias = 0.04f / shadow_depth_range;   // 0.04 world units, in depth space
-	SetShaderValue(state.shader, state.level.bias_loc, &bias, SHADER_UNIFORM_FLOAT);
-	SetShaderValueMatrix(state.grass_shader, state.level.g_vp_loc, light_vp);
-	SetShaderValue(state.grass_shader, state.level.g_bias_loc, &bias, SHADER_UNIFORM_FLOAT);
+	SetShaderValue(light->shader, light->bias_loc, &bias, SHADER_UNIFORM_FLOAT);
+	SetShaderValueMatrix(light->grass_shader, light->g_vp_loc, light_vp);
+	SetShaderValue(light->grass_shader, light->g_bias_loc, &bias, SHADER_UNIFORM_FLOAT);
 }

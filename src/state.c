@@ -1,3 +1,3 @@
 #include "state.h"
 
-State state = { 0 };
+//State state = { 0 };

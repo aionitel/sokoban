@@ -2,6 +2,20 @@
 #define STATE_H
 
 #include "settings.h"
+//#include "light.h"
+
+typedef struct Light {
+	Vector3 light_dir;
+	RenderTexture2D shadow_map;
+
+	int vp_loc;
+	int bias_loc;
+	int g_vp_loc;
+	int g_bias_loc;
+
+	Shader shader;
+	Shader grass_shader;
+} Light;
 
 typedef enum EntityType {
 	PLAYER = 0,
@@ -29,11 +43,10 @@ typedef struct Level {
 	int entity_count;
 	Vector2 grid_size;
 	Vector3 light_dir;
-	RenderTexture2D shadow_map;
-	int vp_loc;
-	int bias_loc;
-	int g_vp_loc;
-	int g_bias_loc;
+
+	Model cube_model;
+
+	Light light;
 
 	Entity entities[MAX_ENTITIES];
 } Level;
@@ -46,9 +59,6 @@ typedef struct State {
 	Level level;
 
 	Model tri_model;
-	Model cube_model;
-	Shader shader;
-	Shader grass_shader;
 
 	Model grass_model;
 	Mesh grass_mesh;
