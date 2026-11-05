@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "light.h"
+#include "state.h"
 
 static int shadow_depth_range = 1.0f;
 

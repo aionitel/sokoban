@@ -2,8 +2,9 @@
 #define STATE_H
 
 #include "settings.h"
-//#include "light.h"
+#include "light.h"
 
+/*
 typedef struct Light {
 	Vector3 light_dir;
 	RenderTexture2D shadow_map;
@@ -16,11 +17,11 @@ typedef struct Light {
 	Shader shader;
 	Shader grass_shader;
 } Light;
+*/
 
 typedef enum EntityType {
 	PLAYER = 0,
-	EGG,
-	GRASS
+	EGG
 } EntityType;
 
 typedef enum CameraMode {
@@ -45,6 +46,7 @@ typedef struct Level {
 	Vector3 light_dir;
 
 	Model cube_model;
+	Model grass_model;
 
 	Light light;
 
@@ -57,13 +59,6 @@ typedef struct State {
 	Vector2 monitor_size;
 
 	Level level;
-
-	Model tri_model;
-
-	Model grass_model;
-	Mesh grass_mesh;
-	Texture2D grass_texture;
-	Material grass_mat;
 
 	Camera3D camera;
 	CameraMode camera_mode;

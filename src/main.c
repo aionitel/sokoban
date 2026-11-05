@@ -128,20 +128,10 @@ static Camera3D create_camera(Level level) {
 	return camera;
 }
 
-void draw_tile(float x, float z, Model cube_model) {
+void draw_tile(float x, float z, Model cube_model, Model grass_model) {
 	const Color outline_color = LIME;
 	const Color tile_color = DARKGREEN;
 	const Color grass_color = GREEN;
-
-	//DrawCubeWires(
-		//(Vector3){ 
-			//x * TILE_SIZE,
-			//-0.1f, 
-			//z * TILE_SIZE
-		//},
-		//TILE_SIZE, 0.1f, TILE_SIZE, outline_color
-	//);
-	//DrawSphere((Vector3){x, -0.1f, z}, 0.1f, RED);
 
 	DrawModel(
 		cube_model,
@@ -150,7 +140,7 @@ void draw_tile(float x, float z, Model cube_model) {
 			-0.05f,
 			z * TILE_SIZE
 		},
-		1.0f, tile_color
+		0.99f, tile_color
 	);
 
 	int seed = (int)((int)x * 73856093 ^ (int)z * 19349663);
@@ -172,18 +162,16 @@ void draw_tile(float x, float z, Model cube_model) {
 		float cy = 0.0f;
 		float cz = (z * TILE_SIZE) + rz;
 
-/*
 		rlDisableBackfaceCulling();
 		rlDisableDepthMask();
 			DrawModel(
-				state.grass_model,
+				grass_model,
 				(Vector3){cx, cy, cz},
 				0.2,
 				WHITE
 			);
 		rlEnableDepthMask();
 		rlEnableBackfaceCulling();
-		*/
 	}
 }
 
@@ -303,7 +291,7 @@ void load_level(Level *level, const char *level_name) {
 			char c = data[i];
 			if (c == '$') {
 				egg_pos.x = i;
-				egg_pos.y = y;
+				egg_pos.y = y - 1;
 			} else if (c == '@') {
 				player_pos.x = i;
 				player_pos.y = y - 1;
@@ -319,6 +307,8 @@ void load_level(Level *level, const char *level_name) {
 	level->entities[0].world_pos.z = player_pos.y;
 
 	level->entities[1].type = EGG;
+	level->entities[1].world_pos.x = egg_pos.x;
+	level->entities[1].world_pos.z = egg_pos.y;
 
 	fclose(f);
 }
@@ -343,7 +333,7 @@ static void init_entities(State *state) {
 		printf("ANIM %s\n", animations[i].name);
 	}
 
-	Shader shader = LoadShader("res/shaders/light.vs", "res/shaders/light.fs");
+	Shader shader = LoadShader("res/shaders/light.vs", "res/shaders/toon.fs");
 	assert(IsShaderReady(shader));
 	state->level.light.shader = shader;
 	for (int i = 0; i < model.materialCount; i++) {
@@ -374,7 +364,6 @@ static void init_entities(State *state) {
 	Model grass_model = LoadModelFromMesh(grass_mesh);
 	grass_shader = LoadShader("res/shaders/grass.vs", "res/shaders/grass.fs");
 	assert(IsShaderReady(grass_shader));
-	//state.grass_shader = grass_shader;
 	state->level.light.grass_shader = grass_shader;
 	SetShaderValue(grass_shader, GetShaderLocation(grass_shader, "light_dir"), &state->level.light_dir, SHADER_UNIFORM_VEC3);
 
@@ -382,9 +371,7 @@ static void init_entities(State *state) {
 		grass_model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = grass;
 		grass_model.materials[i].shader = grass_shader;
 	}
-	state->grass_model = grass_model;
-	state->grass_mesh = grass_mesh;
-	state->grass_texture = grass;
+	state->level.grass_model = grass_model;
 }
 
 static void init(State *state) {
@@ -526,7 +513,7 @@ void draw(Level level) {
 	}
 	for (int x = 0; x < level.grid_size.x; x++) {
 		for (int z = 0; z < level.grid_size.y; z++) {
-			draw_tile(x, z, level.cube_model);
+			draw_tile(x, z, level.cube_model, level.grass_model);
 		}
 	}
 }
