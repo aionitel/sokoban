@@ -1,8 +1,8 @@
 CC = cl
 TARGET = build\win\game.exe
 
-SRC_FILES = src\main.c src\animation.c src\light.c
-OBJS = build\win\obj\main.obj build\win\obj\animation.obj build\win\obj\light.obj
+SRC_FILES = src\main.c src\animation.c src\light.c src\physics.c
+OBJS = build\win\obj\main.obj build\win\obj\animation.obj build\win\obj\light.obj build\win\obj\physics.obj
 OBJ_DIR = build\win\obj
 
 PCH_HEADER = pch.h

@@ -3,36 +3,23 @@
 
 #include "settings.h"
 #include "light.h"
-
-/*
-typedef struct Light {
-	Vector3 light_dir;
-	RenderTexture2D shadow_map;
-
-	int vp_loc;
-	int bias_loc;
-	int g_vp_loc;
-	int g_bias_loc;
-
-	Shader shader;
-	Shader grass_shader;
-} Light;
-*/
+#include "physics.h"
 
 typedef enum EntityType {
 	PLAYER = 0,
 	EGG
 } EntityType;
 
-typedef enum CameraMode {
+typedef enum GameCameraMode {
 	GAME = 0,
 	FREE
-} CameraMode;
+} GameCameraMode;
 
 typedef struct Entity {
 	EntityType type;
 	Vector3 world_pos;
 	Vector3 rotation;
+	float scale;
 
 	Model model;
 	Texture2D texture;
@@ -49,6 +36,7 @@ typedef struct Level {
 	Model grass_model;
 
 	Light light;
+	Physics physics;
 
 	Entity entities[MAX_ENTITIES];
 } Level;

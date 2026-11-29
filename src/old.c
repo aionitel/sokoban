@@ -608,9 +608,6 @@ int main() {
 		Quaternion local_correction = QuaternionFromAxisAngle((Vector3){1.0f, 0.0f, 0.0f}, DEG2RAD * -90.0f);
 		Quaternion quat_final = QuaternionMultiply(ray_quat, local_correction);
 		Vector3 world_tip = Vector3RotateByQuaternion(tip, quat_final);
-		//printf("WORLD TIP\n");
-		//print_vector3(world_tip);
-		//printf("\n");
 
 		Matrix matScale = MatrixScale(egg_scale, egg_scale, egg_scale);
 		Matrix matRot = QuaternionToMatrix(quat_final);

@@ -17,10 +17,10 @@ uniform float shadowBias;
 out vec4 finalColor;
 
 // More bands = smoother-looking gradation, still clearly toon-like
-const float TOON_LEVELS = 4.0;
+const float TOON_LEVELS = 2.0;
 
 // Wider edge blend between bands (1.0 = default, higher = softer)
-const float TOON_EDGE_SOFTNESS = 4.0;
+const float TOON_EDGE_SOFTNESS = 2.0;
 
 float shadow_factor(vec3 N) {
     vec4 p = lightVP * vec4(worldPos, 1.0);
@@ -46,24 +46,25 @@ float shadow_factor(vec3 N) {
 
 // Quantizes a 0..1 lighting value into flat bands with a soft, anti-aliased edge.
 float toonBands(float value) {
-    float x = value * TOON_LEVELS;
-    float band = floor(x);
+    float x = clamp(value, 0.0, 1.0) * TOON_LEVELS;
+
+    // Keep the top band from spilling into a "band 2" that gets full brightness
+    float band = min(floor(x), TOON_LEVELS - 1.0);
     float f = x - band;
 
-    // Screen-space width of one pixel in band units, widened for softer transitions.
-    float w = max(fwidth(x), 1e-4) * TOON_EDGE_SOFTNESS;
-    float edge = smoothstep(1.0 - w, 1.0, f);
+    // Only blend between bands, never past the top one
+    float edge = 0.0;
+    if (band < TOON_LEVELS - 1.0) {
+        float w = max(fwidth(x), 1e-4) * TOON_EDGE_SOFTNESS;
+        edge = smoothstep(1.0 - w, 1.0, f);
+    }
 
     return clamp((band + edge) / TOON_LEVELS, 0.0, 1.0);
 }
 
 void main() {
-    // 1. Directional light (sun vector)
-    vec3 lightDir = normalize(vec3(0.5, 1.0, 0.3));
-
-    // 2. Softer look
     vec3 lightColor = vec3(1.0, 0.95, 0.9); // Slight warm tint for sun
-    float ambient = 0.5;                    // Raised so shadowed areas are not so dark
+    float ambient = 0.6;
     float diffuseStrength = 0.5;            // Lowered so lit areas don't blow out (ambient + diffuse <= 1.0)
 
     vec3 N = normalize(normal);

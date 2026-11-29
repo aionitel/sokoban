@@ -2,11 +2,12 @@
 #include "state.h"
 #include "settings.h"
 #include "light.h"
+#include "animation.h"
+#include "physics.h"
 
 #define Vector3All(val) (Vector3){ (val), (val), (val) }
 
 static Shader grass_shader;
-static shadow_depth_range = 1.0f;
 
 Mesh GenMeshGrass(float width, float height) {
     Mesh mesh = { 0 };
@@ -162,6 +163,7 @@ void draw_tile(float x, float z, Model cube_model, Model grass_model) {
 		float cy = 0.0f;
 		float cz = (z * TILE_SIZE) + rz;
 
+/*
 		rlDisableBackfaceCulling();
 		rlDisableDepthMask();
 			DrawModel(
@@ -172,10 +174,11 @@ void draw_tile(float x, float z, Model cube_model, Model grass_model) {
 			);
 		rlEnableDepthMask();
 		rlEnableBackfaceCulling();
+		*/
 	}
 }
 
-static void player_movement(Level level, Camera3D camera, Vector3 *pos, float *rot, int *index, CameraMode camera_mode) {
+static void player_movement(Level level, Camera3D camera, Vector3 *pos, float *rot, int *index, GameCameraMode camera_mode) {
     static bool is_moving = false;
     static Vector3 start_pos = { 0 };
     static Vector3 target_pos = { 0 };
@@ -305,10 +308,13 @@ void load_level(Level *level, const char *level_name) {
 	level->entities[0].type = PLAYER;
 	level->entities[0].world_pos.x = player_pos.x;
 	level->entities[0].world_pos.z = player_pos.y;
+	level->entities[0].scale = 0.55f;
 
 	level->entities[1].type = EGG;
 	level->entities[1].world_pos.x = egg_pos.x;
+	level->entities[1].world_pos.y = 0.15;
 	level->entities[1].world_pos.z = egg_pos.y;
+	level->entities[1].scale = 0.3f;
 
 	fclose(f);
 }
@@ -318,7 +324,7 @@ static void init_entities(State *state) {
 
 	const char *model_path = "res/chicken/chicken_mat.glb";
 	Model model = LoadModel(model_path);
-	assert(IsModelReady(model));
+	//assert(IsModelReady(model));
 	const Color orange = (Color){255, 130, 0, 255};
 	model.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = GOLD;
 	model.materials[1].maps[MATERIAL_MAP_DIFFUSE].color = orange;
@@ -328,13 +334,13 @@ static void init_entities(State *state) {
 
 	int anim_count = 0;
 	ModelAnimation *animations = LoadModelAnimations(model_path, &anim_count);
-	assert(IsModelAnimationValid(model, *animations));
+	//assert(IsModelAnimationValid(model, *animations));
 	for (int i = 0; i < anim_count; i++) {
 		printf("ANIM %s\n", animations[i].name);
 	}
 
 	Shader shader = LoadShader("res/shaders/light.vs", "res/shaders/toon.fs");
-	assert(IsShaderReady(shader));
+	//assert(IsShaderReady(shader));
 	state->level.light.shader = shader;
 	for (int i = 0; i < model.materialCount; i++) {
 		model.materials[i].shader = shader;
@@ -351,19 +357,18 @@ static void init_entities(State *state) {
 	}
 	state->level.cube_model = cube_model;
 
-	state->level.light_dir = Vector3Normalize((Vector3){-0.5f, 1.0f, 0.3f});
-	print_vector3(state->level.light_dir);
+	state->level.light_dir = Vector3Normalize((Vector3){0.3f, 1.0f, 0.7f});
 	int light_loc = GetShaderLocation(shader, "light_dir");
 	SetShaderValue(shader, light_loc, &state->level.light_dir, SHADER_UNIFORM_VEC3);
 
 	// Grass billboard texture.
 	Texture2D grass = LoadTexture("res/grass.png");
-	assert(IsTextureReady(grass));
+	//assert(IsTextureReady(grass));
 
 	Mesh grass_mesh = GenMeshGrass(1.0f, 1.3f);
 	Model grass_model = LoadModelFromMesh(grass_mesh);
 	grass_shader = LoadShader("res/shaders/grass.vs", "res/shaders/grass.fs");
-	assert(IsShaderReady(grass_shader));
+	//assert(IsShaderReady(grass_shader));
 	state->level.light.grass_shader = grass_shader;
 	SetShaderValue(grass_shader, GetShaderLocation(grass_shader, "light_dir"), &state->level.light_dir, SHADER_UNIFORM_VEC3);
 
@@ -372,6 +377,22 @@ static void init_entities(State *state) {
 		grass_model.materials[i].shader = grass_shader;
 	}
 	state->level.grass_model = grass_model;
+
+	const char *egg_model_path = "res/egg/egg.obj";
+	const char *egg_texture_path = "res/egg/egg.png";
+	Model egg_model = LoadModel(egg_model_path);
+	assert(IsModelReady(egg_model));
+	Texture2D egg_texture = LoadTexture(egg_texture_path);
+	assert(IsTextureReady(egg_texture));
+
+	for (int i = 0; i < egg_model.materialCount; i++) {
+		egg_model.materials[i].maps[MATERIAL_MAP_DIFFUSE].texture = egg_texture;
+		egg_model.materials[i].shader = shader;
+	}
+
+	Entity *egg = &state->level.entities[1];
+	egg->model = egg_model;
+	state->level.entity_count++;
 }
 
 static void init(State *state) {
@@ -395,6 +416,7 @@ static void init(State *state) {
 	state->camera = create_camera(state->level);
 	init_entities(state);
 	init_light(&state->level.light);
+	init_physics(&state->level);
 }
 
 void update_camera(Camera3D *camera) {
@@ -486,7 +508,6 @@ static void update(State *state) {
 	if (state->camera_mode) update_camera(&state->camera);
 
 	Entity *player = &state->level.entities[0];
-	Vector3 rot = { 0 };
 
 	player_movement(state->level, state->camera, &player->world_pos, &player->rotation.y, &player->current_index, state->camera_mode);
 	player_animation(
@@ -496,20 +517,25 @@ static void update(State *state) {
 	);
 
 	update_light(&state->level.light, &state->level);
+	update_physics(&state->level);
 }
 
 void draw(Level level) {
 	for (int i = 0; i < level.entity_count; i++) {
 		Entity *e = &level.entities[i];
 
-		DrawModelEx(
-			e->model,
-			e->world_pos,
-			(Vector3){0.0f, 1.0f, 0.0f},
-			e->rotation.y,
-			Vector3All(0.55f),
-			WHITE
-		);
+		if (e->type == PLAYER) {
+			DrawModelEx(
+				e->model,
+				e->world_pos,
+				(Vector3){0.0f, 1.0f, 0.0f},
+				e->rotation.y,
+				Vector3All(e->scale),
+				WHITE
+			);
+		} else {
+			//DrawModel(e->model, Vector3Zero(), 1.0f, WHITE);
+		}
 	}
 	for (int x = 0; x < level.grid_size.x; x++) {
 		for (int z = 0; z < level.grid_size.y; z++) {
@@ -534,6 +560,7 @@ int main() {
 
 			BeginMode3D(state.camera);
 				draw(state.level);
+				draw_capsule(state.level.physics.geom);
 			EndMode3D();
 		EndDrawing();
 	}

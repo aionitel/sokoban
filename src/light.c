@@ -44,7 +44,7 @@ static Matrix shadow_pass(Level *level) {
 		ClearBackground(WHITE);
 		BeginMode3D(light_cam);
 			rlSetMatrixProjection(proj);   // override raylib's default 0.01..1000 ortho
-				draw(level);
+				draw(*level);
 		EndMode3D();
 	EndTextureMode();
 

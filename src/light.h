@@ -23,5 +23,6 @@ typedef struct Light {
 RenderTexture2D create_shadow_map();
 void init_light(Light *light);
 void update_light(Light *light, Level *level);
+void draw(Level level);
 
 #endif
