@@ -29,6 +29,8 @@ typedef struct Entity {
 
 typedef struct Level {
 	int entity_count;
+	bool show_meshes;
+
 	Vector2 grid_size;
 	Vector3 light_dir;
 

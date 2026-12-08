@@ -16,6 +16,6 @@ typedef struct Physics {
 
 void init_physics(Level *level);
 void update_physics(Level *level);
-void draw_capsule(dGeomID geom);
+void draw_capsule(dGeomID geom, Vector3 position);
 
 #endif

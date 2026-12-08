@@ -2,10 +2,93 @@
 #include "settings.h"
 #include "state.h"
 
-void draw_capsule(dGeomID geom) {
+static void egg_movement(Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_pos, Quaternion start_egg_rot, dBodyID *body) {
+	float dt = GetFrameTime();
+
+	const float spacing = 0.4f;
+	const float radius = 0.2f;
+
+	static float travel_distance = 0.0f;
+	static bool is_rolling = false;
+	static Vector3 last_pos = { 0 };
+	static Vector3 roll_dir = { 0 };
+	static Vector3 target = { 0 };
+	static Vector3 axis = { 0 };
+
+	bool collision = false;
+	if (player_pos.x - spacing < egg_pos->x &&
+		player_pos.x + spacing > egg_pos->x &&
+		player_pos.z - spacing < egg_pos->z &&
+		player_pos.z + spacing > egg_pos->z
+	) {
+		collision = true;
+	}
+
+	if (collision && !is_rolling) {
+		is_rolling = true;
+
+		if (last_pos.x < player_pos.x) roll_dir.x = 1;
+		if (last_pos.x > player_pos.x) roll_dir.x = -1;
+		if (last_pos.z < player_pos.z) roll_dir.z = 1;
+		if (last_pos.z > player_pos.z) roll_dir.z = -1;
+
+		target.x = egg_pos->x + roll_dir.x;
+		target.y = egg_pos->y;
+		target.z = egg_pos->z + roll_dir.z;
+
+		const dReal *vel = dBodyGetAngularVel(*body);
+		float vel_x = vel[0];
+		float vel_y = vel[1];
+		float vel_z = vel[2];
+
+		float kick = 99;
+
+		vel_x += roll_dir.z * kick;
+		vel_y += roll_dir.y * kick;
+		vel_z += -roll_dir.x * kick;
+
+		float torque = 7 / dt;
+		//if (roundf(world_tip.x) == roll_dir.x || roundf(world_tip.z) == roll_dir.z) torque = 6 / dt;
+		printf("APPLY TORQUE %f\n", torque);
+		dBodyAddTorque(*body, roll_dir.z * torque, 0.0f, -roll_dir.x * torque);
+
+		float sideways_variance = ((float)rand() / RAND_MAX - 0.5f) * 500;
+		float final_torque_x = (roll_dir.z * torque) + (-roll_dir.x * sideways_variance);
+		float final_torque_z = (-roll_dir.x * torque) + (roll_dir.z * sideways_variance);
+
+		//dBodyAddTorque(*body, final_torque_x, 0, final_torque_z);
+	}
+
+	if (is_rolling) {
+		const float roll_speed = 4;
+
+		float distance = roll_speed * dt;
+		float angle = distance / radius;
+
+		egg_pos->x += roll_dir.x * dt * roll_speed;
+		egg_pos->z += roll_dir.z * dt * roll_speed;
+
+		if (Vector3Distance(*egg_pos, target) < dt * roll_speed) {
+			printf("FIN\n");
+			is_rolling = false;
+			*egg_pos = target;
+			dBodySetTorque(*body, 0, 0, 0);
+			dBodySetAngularVel(*body, 0, 0, 0);
+		}
+	} else {
+		travel_distance = 0.0f;
+		roll_dir = (Vector3){ 0 };
+	}
+
+	last_pos = player_pos;
+}
+
+void draw_capsule(dGeomID geom, Vector3 position) {
 	dBodyID body = dGeomGetBody(geom);
-	const dReal *pos = dBodyGetPosition(body);
+	const dReal *dpos = dBodyGetPosition(body);
 	const dReal *rot = dBodyGetRotation(body);
+
+	float pos[3] = { position.x, dpos[1], position.z };
 
 	// 1. Get dimensions from ODE geom
 	dReal radius, length;
@@ -36,7 +119,7 @@ void draw_capsule(dGeomID geom) {
 		(float)(rot[8] * localEnd.x + rot[9] * localEnd.y + rot[10]* localEnd.z + pos[2])
 	};
 
-	DrawCapsuleWires(startPos, endPos, 0.5, 16, 16, GREEN);
+	DrawCapsuleWires(startPos, endPos, (float)radius, 16, 16, GREEN);
 }
 
 void collision_callback(void *data, dGeomID o1, dGeomID o2){
@@ -82,19 +165,22 @@ void init_physics(Level *level) {
 	dBodyID body = dBodyCreate(world);
 	assert(body);
 
+	const float radius = 0.2;
+	const float length = 0.3;
 	const float mass_offset = 0.1;
 	dMass mass;
 	dMassSetCapsule(&mass, 1, 3, 0.5, 0.5); // 3 specifies Z-axis alignment for mass
-	//dMassTranslate(&mass, 0, 0, mass_offset);
 	dBodySetMass(body, &mass);
-	dGeomID geom = dCreateCapsule(space, 0.5, 0.5);
+	dGeomID geom = dCreateCapsule(space, radius, length);
 	dGeomSetBody(geom, body);
-	//dGeomSetOffsetPosition(geom, 0.0f, mass_offset, 0.0f);
 	dBodySetPosition(body, 0, 3.0, 0);
 	dBodySetAngularDamping(body, 0.1);
 
-	//const Quaternion start_egg_rot = QuaternionFromEuler(0, 0, DEG2RAD * 90);
-	dQuaternion q = {0.70710678, 0.70710678, 0, 0}; // w, x, y, z: 90° about X
+	dQuaternion q;
+	dQuaternion qq = {0.70710678, 0.70710678, 0, 0}; // w, x, y, z: 90° about X
+	dMatrix3 r;
+	dRFromEulerAngles(&r, 90.0 * DEG2RAD, 0.0, 0.0);
+	dRtoQ(r, q);
 	dBodySetQuaternion(body, q);
 
 	Physics *physics = &level->physics;

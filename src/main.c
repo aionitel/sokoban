@@ -504,6 +504,7 @@ static void update(State *state) {
 		SetWindowSize(WIDTH, HEIGHT);
 		SetWindowPosition((state->monitor_size.x - WIDTH) / 2, (state->monitor_size.y - HEIGHT) / 2);
 	}
+	if (IsKeyPressed(KEY_M)) state->level.show_meshes = !state->level.show_meshes;
 
 	if (state->camera_mode) update_camera(&state->camera);
 
@@ -535,6 +536,37 @@ void draw(Level level) {
 			);
 		} else {
 			//DrawModel(e->model, Vector3Zero(), 1.0f, WHITE);
+			DrawModelEx(
+				e->model,
+				e->world_pos,
+				(Vector3){0.0f, 1.0f, 0.0f},
+				e->rotation.y,
+				Vector3All(e->scale),
+				WHITE
+			);
+		}
+
+		if (level.show_meshes) {
+        	rlPushMatrix();
+            rlTranslatef(
+				e->world_pos.x,
+				e->world_pos.y,
+				e->world_pos.z
+                //state.positions[0][i] + state.offsets[0][i],
+                //state.positions[1][i] + state.offsets[1][i],
+                //state.positions[2][i] + state.offsets[2][i]
+            );
+            //rlMultMatrixf(MatrixToFloat(MatrixInvert(state.rotation_matrices[i])));
+			rlRotatef(e->rotation.x, 1, 0, 0);
+			rlRotatef(e->rotation.y, 0, 1, 0);
+			rlRotatef(e->rotation.z, 0, 0, 1);
+                DrawModelWires(
+					e->model,
+                    Vector3Zero(),
+					e->scale,
+                    GRAY
+                );
+            rlPopMatrix();
 		}
 	}
 	for (int x = 0; x < level.grid_size.x; x++) {
@@ -560,7 +592,7 @@ int main() {
 
 			BeginMode3D(state.camera);
 				draw(state.level);
-				draw_capsule(state.level.physics.geom);
+				draw_capsule(state.level.physics.geom, state.level.entities[1].world_pos);
 			EndMode3D();
 		EndDrawing();
 	}
