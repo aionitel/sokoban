@@ -2,7 +2,7 @@
 #include "settings.h"
 #include "state.h"
 
-static void egg_movement(Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_pos, Quaternion start_egg_rot, dBodyID *body) {
+static void egg_movement(Matrix *transform, Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_pos, Quaternion start_egg_rot, dBodyID body) {
 	float dt = GetFrameTime();
 
 	const float spacing = 0.4f;
@@ -14,6 +14,9 @@ static void egg_movement(Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_p
 	static Vector3 roll_dir = { 0 };
 	static Vector3 target = { 0 };
 	static Vector3 axis = { 0 };
+	static float scale = 0.3f;
+	Matrix scale_m = MatrixScale(scale, scale, scale);
+	Matrix trans_m = MatrixTranslate(egg_pos->x, egg_pos->y, egg_pos->z);
 
 	bool collision = false;
 	if (player_pos.x - spacing < egg_pos->x &&
@@ -36,27 +39,10 @@ static void egg_movement(Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_p
 		target.y = egg_pos->y;
 		target.z = egg_pos->z + roll_dir.z;
 
-		const dReal *vel = dBodyGetAngularVel(*body);
-		float vel_x = vel[0];
-		float vel_y = vel[1];
-		float vel_z = vel[2];
-
-		float kick = 99;
-
-		vel_x += roll_dir.z * kick;
-		vel_y += roll_dir.y * kick;
-		vel_z += -roll_dir.x * kick;
-
 		float torque = 7 / dt;
 		//if (roundf(world_tip.x) == roll_dir.x || roundf(world_tip.z) == roll_dir.z) torque = 6 / dt;
 		printf("APPLY TORQUE %f\n", torque);
-		dBodyAddTorque(*body, roll_dir.z * torque, 0.0f, -roll_dir.x * torque);
-
-		float sideways_variance = ((float)rand() / RAND_MAX - 0.5f) * 500;
-		float final_torque_x = (roll_dir.z * torque) + (-roll_dir.x * sideways_variance);
-		float final_torque_z = (-roll_dir.x * torque) + (roll_dir.z * sideways_variance);
-
-		//dBodyAddTorque(*body, final_torque_x, 0, final_torque_z);
+		dBodyAddTorque(body, roll_dir.z * torque, 0.0f, -roll_dir.x * torque);
 	}
 
 	if (is_rolling) {
@@ -66,19 +52,45 @@ static void egg_movement(Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_p
 		float angle = distance / radius;
 
 		egg_pos->x += roll_dir.x * dt * roll_speed;
+		egg_pos->y = 0.15f;
 		egg_pos->z += roll_dir.z * dt * roll_speed;
 
 		if (Vector3Distance(*egg_pos, target) < dt * roll_speed) {
 			printf("FIN\n");
 			is_rolling = false;
 			*egg_pos = target;
-			dBodySetTorque(*body, 0, 0, 0);
-			dBodySetAngularVel(*body, 0, 0, 0);
+			dBodySetTorque(body, 0, 0, 0);
+			dBodySetAngularVel(body, 0, 0, 0);
 		}
 	} else {
 		travel_distance = 0.0f;
 		roll_dir = (Vector3){ 0 };
 	}
+
+	const dReal *quat = dBodyGetQuaternion(body);
+
+	// Map ODE's [w, x, y, z] layout to Raylib's [x, y, z, w]
+	Quaternion ray_quat = {
+		(float)quat[1],
+		(float)quat[2],
+		(float)quat[3],
+		(float)quat[0]
+	};
+
+	// FIX: If your egg model's local height axis is Y (like standard models) 
+	// and ODE's capsule is Z, rotate it locally by applying a fixed offset quaternion.
+	// (Adjust the axis {1,0,0} and angle if your model needs a different correction)
+	Quaternion local_correction = QuaternionFromAxisAngle((Vector3){1.0f, 0.0f, 0.0f}, DEG2RAD * -90.0f);
+	Quaternion quat_final = QuaternionMultiply(ray_quat, local_correction);
+
+	Matrix rot_m = QuaternionToMatrix(quat_final);
+	
+	Matrix new_transform = MatrixIdentity();
+	new_transform = MatrixMultiply(new_transform, scale_m);
+	new_transform = MatrixMultiply(new_transform, rot_m);
+	new_transform = MatrixMultiply(new_transform, trans_m);
+
+	*transform = new_transform;
 
 	last_pos = player_pos;
 }
@@ -177,7 +189,6 @@ void init_physics(Level *level) {
 	dBodySetAngularDamping(body, 0.1);
 
 	dQuaternion q;
-	dQuaternion qq = {0.70710678, 0.70710678, 0, 0}; // w, x, y, z: 90° about X
 	dMatrix3 r;
 	dRFromEulerAngles(&r, 90.0 * DEG2RAD, 0.0, 0.0);
 	dRtoQ(r, q);
@@ -197,6 +208,20 @@ void update_physics(Level *level) {
 	assert(physics->world);
 	assert(physics->space);
 	assert(physics->contact_group);
+
+	const dReal *quat = dBodyGetQuaternion(physics->body);
+	assert(quat);
+
+	Quaternion q = { 0 };
+
+	egg_movement(
+		&level->entities[1].model.transform,
+		&level->entities[1].world_pos,
+		&q,
+		level->entities[0].world_pos,
+		q,
+		physics->body
+	);
 
 	// PHYSICS UPDATE!
 	dSpaceCollide(physics->space, physics, &collision_callback);

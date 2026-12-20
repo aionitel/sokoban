@@ -1,6 +1,9 @@
 #include "pch.h"
 #include "settings.h"
 
+#define NUM_TILES_X 10
+#define NUM_TILES_Z 10
+
 dWorldID world;
 dJointGroupID contact_group;
 
@@ -29,6 +32,7 @@ void collision_callback(void *data, dGeomID o1, dGeomID o2){
     }
 }
 
+/*
 void draw_capsule(dGeomID geom) {
 	dBodyID body = dGeomGetBody(geom);
 	//const dReal *pos = dBodyGetPosition(body);
@@ -67,6 +71,7 @@ void draw_capsule(dGeomID geom) {
 
 	DrawCapsuleWires(startPos, endPos, 0.5, 16, 16, GREEN);
 }
+*/
 
 void print_counter() {
     static int counter = 0;
@@ -635,11 +640,10 @@ int main() {
 			BeginMode3D(camera);
 				if (IsKeyPressed(KEY_G)) show_grid = !show_grid;
 				if (show_grid) {
-					DrawGrid(NUM_TILES_X * NUM_TILES_Z, TILE_SIZE);TILE_SIZE,
-					draw_capsule(geom);
+					//draw_capsule(geom);
 				}
-				DrawModelEx(model, player_pos, (Vector3){0.0f, 1.0f, 0.0f}, player_rot, (Vector3){player_scale, player_scale, player_scale}, WHITE);
-				DrawModel(egg, Vector3Zero(), 1.0f, WHITE);
+				DrawModelEx(model, player_pos, (Vector3){0.0f, 1.0f, 0.0f}, player_rot, (Vector3){player_scale, player_scale, player_scale}, BLACK);
+				DrawModel(egg, Vector3Zero(), 1.0f, BLACK);
 
 				for (int x = 0; x < NUM_TILES_X; x++) {
 					for (int z = 0; z < NUM_TILES_Z; z++) {

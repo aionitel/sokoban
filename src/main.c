@@ -306,13 +306,18 @@ void load_level(Level *level, const char *level_name) {
 	level->grid_size.y = y;
 
 	level->entities[0].type = PLAYER;
+	level->entities[0].start_pos.x = player_pos.x;
+	level->entities[0].start_pos.z = player_pos.y;
 	level->entities[0].world_pos.x = player_pos.x;
 	level->entities[0].world_pos.z = player_pos.y;
 	level->entities[0].scale = 0.55f;
 
 	level->entities[1].type = EGG;
+	level->entities[1].start_pos.x = egg_pos.x;
+	level->entities[1].start_pos.y = 0.15f;
+	level->entities[1].start_pos.z = egg_pos.y;
 	level->entities[1].world_pos.x = egg_pos.x;
-	level->entities[1].world_pos.y = 0.15;
+	level->entities[1].world_pos.y = 0.15f;
 	level->entities[1].world_pos.z = egg_pos.y;
 	level->entities[1].scale = 0.3f;
 
@@ -505,6 +510,12 @@ static void update(State *state) {
 		SetWindowPosition((state->monitor_size.x - WIDTH) / 2, (state->monitor_size.y - HEIGHT) / 2);
 	}
 	if (IsKeyPressed(KEY_M)) state->level.show_meshes = !state->level.show_meshes;
+	if (IsKeyPressed(KEY_R)) {
+		state->level.entities[0].world_pos = state->level.entities[0].start_pos;
+		state->level.entities[1].world_pos = state->level.entities[1].start_pos;
+
+		state->level.entities[0].rotation = Vector3Zero();
+	}
 
 	if (state->camera_mode) update_camera(&state->camera);
 
@@ -535,38 +546,24 @@ void draw(Level level) {
 				WHITE
 			);
 		} else {
-			//DrawModel(e->model, Vector3Zero(), 1.0f, WHITE);
-			DrawModelEx(
-				e->model,
-				e->world_pos,
-				(Vector3){0.0f, 1.0f, 0.0f},
-				e->rotation.y,
-				Vector3All(e->scale),
-				WHITE
-			);
+			DrawModel(e->model, Vector3Zero(), 1.0f, WHITE);
 		}
 
 		if (level.show_meshes) {
-        	rlPushMatrix();
-            rlTranslatef(
-				e->world_pos.x,
-				e->world_pos.y,
-				e->world_pos.z
-                //state.positions[0][i] + state.offsets[0][i],
-                //state.positions[1][i] + state.offsets[1][i],
-                //state.positions[2][i] + state.offsets[2][i]
-            );
-            //rlMultMatrixf(MatrixToFloat(MatrixInvert(state.rotation_matrices[i])));
-			rlRotatef(e->rotation.x, 1, 0, 0);
-			rlRotatef(e->rotation.y, 0, 1, 0);
-			rlRotatef(e->rotation.z, 0, 0, 1);
-                DrawModelWires(
+			const Color mesh_color = PURPLE;
+
+			if (e->type == PLAYER) {
+				DrawModelWiresEx(
 					e->model,
-                    Vector3Zero(),
-					e->scale,
-                    GRAY
-                );
-            rlPopMatrix();
+					e->world_pos,
+					(Vector3){0.0f, 1.0f, 0.0f},
+					e->rotation.y,
+					Vector3All(e->scale),
+					mesh_color
+				);
+			} else {
+				DrawModelWires(e->model, Vector3Zero(), 1.0f, mesh_color);
+			}
 		}
 	}
 	for (int x = 0; x < level.grid_size.x; x++) {
@@ -592,7 +589,7 @@ int main() {
 
 			BeginMode3D(state.camera);
 				draw(state.level);
-				draw_capsule(state.level.physics.geom, state.level.entities[1].world_pos);
+				//draw_capsule(state.level.physics.geom, state.level.entities[1].world_pos);
 			EndMode3D();
 		EndDrawing();
 	}

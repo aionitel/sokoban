@@ -17,6 +17,7 @@ typedef enum GameCameraMode {
 
 typedef struct Entity {
 	EntityType type;
+	Vector3 start_pos;
 	Vector3 world_pos;
 	Vector3 rotation;
 	float scale;
