@@ -36,12 +36,12 @@ static void egg_movement(Matrix *transform, Vector3 *egg_pos, Quaternion *egg_ro
 		if (last_pos.z > player_pos.z) roll_dir.z = -1;
 
 		target.x = egg_pos->x + roll_dir.x;
-		target.y = egg_pos->y;
+		target.y = 0.15f;
 		target.z = egg_pos->z + roll_dir.z;
 
-		float torque = 7 / dt;
+		float torque = 5 / dt;
 		//if (roundf(world_tip.x) == roll_dir.x || roundf(world_tip.z) == roll_dir.z) torque = 6 / dt;
-		printf("APPLY TORQUE %f\n", torque);
+		//printf("APPLY TORQUE %f\n", torque);
 		dBodyAddTorque(body, roll_dir.z * torque, 0.0f, -roll_dir.x * torque);
 	}
 
@@ -52,11 +52,12 @@ static void egg_movement(Matrix *transform, Vector3 *egg_pos, Quaternion *egg_ro
 		float angle = distance / radius;
 
 		egg_pos->x += roll_dir.x * dt * roll_speed;
-		egg_pos->y = 0.15f;
 		egg_pos->z += roll_dir.z * dt * roll_speed;
 
-		if (Vector3Distance(*egg_pos, target) < dt * roll_speed) {
-			printf("FIN\n");
+		Vector3 new_pos = { egg_pos->x, 0.15f, egg_pos->z };
+
+		if (Vector3Distance(new_pos, target) < dt * roll_speed) {
+			//printf("FIN\n");
 			is_rolling = false;
 			*egg_pos = target;
 			dBodySetTorque(body, 0, 0, 0);
@@ -166,7 +167,7 @@ void init_physics(Level *level) {
 	dWorldID world = dWorldCreate();
 	assert(world);
 	dWorldSetGravity(world, 0, GRAVITY, 0);
-	dWorldSetQuickStepNumIterations(world, 100);
+	dWorldSetQuickStepNumIterations(world, 20);
 	dSpaceID space = dHashSpaceCreate(0);
 	assert(space);
 	dJointGroupID contact_group = dJointGroupCreate(0);
@@ -185,12 +186,12 @@ void init_physics(Level *level) {
 	dBodySetMass(body, &mass);
 	dGeomID geom = dCreateCapsule(space, radius, length);
 	dGeomSetBody(geom, body);
-	dBodySetPosition(body, 0, 3.0, 0);
+	dBodySetPosition(body, 0, 0.5, 0);
 	dBodySetAngularDamping(body, 0.1);
 
 	dQuaternion q;
 	dMatrix3 r;
-	dRFromEulerAngles(&r, 90.0 * DEG2RAD, 0.0, 0.0);
+	dRFromEulerAngles(&r, -90.0 * DEG2RAD, 0.0, 0.0);
 	dRtoQ(r, q);
 	dBodySetQuaternion(body, q);
 
@@ -203,28 +204,49 @@ void init_physics(Level *level) {
 	physics->test = 5;
 }
 
+#define PHYSICS_HZ       60
+#define PHYSICS_DT       (1.0 / PHYSICS_HZ)
+#define MAX_FRAME_TIME   0.05
+#define TIME_SCALE       1.0
+
 void update_physics(Level *level) {
 	Physics *physics = &level->physics;
 	assert(physics->world);
 	assert(physics->space);
 	assert(physics->contact_group);
 
+	const dReal *pos = dBodyGetPosition(physics->body);
 	const dReal *quat = dBodyGetQuaternion(physics->body);
 	assert(quat);
 
 	Quaternion q = { 0 };
 
-	egg_movement(
-		&level->entities[1].model.transform,
-		&level->entities[1].world_pos,
-		&q,
-		level->entities[0].world_pos,
-		q,
-		physics->body
-	);
+	level->entities[1].world_pos.y = pos[1];
 
-	// PHYSICS UPDATE!
-	dSpaceCollide(physics->space, physics, &collision_callback);
-	dWorldQuickStep(physics->world, (dReal)1.0f / (dReal)FPS);
-	dJointGroupEmpty(physics->contact_group);
+    static double accumulator = 0.0;
+
+    // Frame time, scaled and clamped
+    double frame = GetFrameTime() * TIME_SCALE;
+    if (frame > MAX_FRAME_TIME) frame = MAX_FRAME_TIME;
+    accumulator += frame;
+
+    // Run as many fixed steps as the elapsed time allows
+    //while (accumulator >= PHYSICS_DT) {
+		egg_movement(
+			&level->entities[1].model.transform,
+			&level->entities[1].world_pos,
+			&q,
+			level->entities[0].world_pos,
+			q,
+			physics->body
+		);
+
+		// PHYSICS UPDATE!
+		dSpaceCollide(physics->space, physics, &collision_callback);
+		dWorldQuickStep(physics->world, (dReal)1.0f / (dReal)FPS);
+		//dWorldQuickStep(physics->world, PHYSICS_DT);
+		dJointGroupEmpty(physics->contact_group);
+
+        accumulator -= PHYSICS_DT;
+	//}
 }

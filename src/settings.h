@@ -3,8 +3,7 @@
 
 #define WIDTH 1280
 #define HEIGHT 720
-//#define FPS 80
-#define FPS 200
+#define FPS 60
 #define SHADOWMAP_RES 2048
 
 #define TILE_SIZE 1.0f
