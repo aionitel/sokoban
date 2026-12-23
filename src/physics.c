@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "state.h"
 
+/*
 static void egg_movement(Matrix *transform, Vector3 *egg_pos, Quaternion *egg_rot, Vector3 player_pos, Quaternion start_egg_rot, dBodyID body) {
 	float dt = GetFrameTime();
 
@@ -95,6 +96,7 @@ static void egg_movement(Matrix *transform, Vector3 *egg_pos, Quaternion *egg_ro
 
 	last_pos = player_pos;
 }
+*/
 
 void draw_capsule(dGeomID geom, Vector3 position) {
 	dBodyID body = dGeomGetBody(geom);
@@ -150,8 +152,8 @@ void collision_callback(void *data, dGeomID o1, dGeomID o2){
         dBodyID b2 = dGeomGetBody(o2);
 
         contacts[i].surface.mode = dContactApprox1 | dContactBounce;
-        contacts[i].surface.mu = 0.3;
-        contacts[i].surface.bounce = BOUNCE;
+        contacts[i].surface.mu = 0.0;
+        contacts[i].surface.bounce = 1;
         contacts[i].surface.bounce_vel = 0;
         contacts[i].surface.soft_erp = 0.2;
         contacts[i].surface.soft_cfm = 1e-4;
@@ -204,10 +206,242 @@ void init_physics(Level *level) {
 	physics->test = 5;
 }
 
-#define PHYSICS_HZ       60
-#define PHYSICS_DT       (1.0 / PHYSICS_HZ)
-#define MAX_FRAME_TIME   0.05
-#define TIME_SCALE       1.0
+#define PUSH_SPEED   8.0f   // lower = slower, heavier egg
+#define SETTLE       0.4f  // lower = more rocking at the end (try 0.4 to 1.0)
+#define ROLL_RADIUS  0.4f   // raise if it spins too much for the distance
+#define REST_Y       0.2f   // height of the egg's centre when lying down
+#define HALF_LENGTH  0.2f  // lifts the egg so a tipped end doesn't sink
+#define TILT_MAX     0.25f  // end-to-end wobble, radians
+#define CURVE_MAX    0.08f  // sideways drift mid-roll
+
+static float rand_signed(void) {
+	return (float)rand() / RAND_MAX * 2.0f - 1.0f; // -1 to 1
+}
+
+/*
+static void egg_movement(Matrix *transform, Vector3 *egg_pos, Vector3 player_pos) {
+	static bool moving = false;
+	static Vector3 last_player, start, target, base, dir;
+	static float s, v, age;                      // progress 0..1, its speed, seconds since push
+	static float yaw, yaw_goal, spin, spin_sign; // heading and roll angle
+	static float tilt_amp, curve;
+
+	float dt = fminf(GetFrameTime(), 0.05f);
+
+	bool touching = fabsf(player_pos.x - egg_pos->x) < 0.4f &&
+	                fabsf(player_pos.z - egg_pos->z) < 0.4f;
+
+	Vector3 move = Vector3Subtract(player_pos, last_player);
+	Vector3 push = {
+		(float)((move.x > 0) - (move.x < 0)),
+		0.0f,
+		(float)((move.z > 0) - (move.z < 0))
+	};
+	last_player = player_pos;
+
+	if (touching && (push.x != 0 || push.z != 0) && (!moving || s > 0.98f)) {
+		Vector3 here = { egg_pos->x, 0.0f, egg_pos->z };
+		start = moving ? base : here;
+		target = Vector3Add(moving ? target : here, push);
+		dir = Vector3Normalize(Vector3Subtract(target, start));
+
+		// turn the long axis side-on to the push, the shortest way round
+		//yaw_goal = yaw + remainderf(atan2f(dir.z, -dir.x) - yaw, PI);
+		//spin_sign = (sinf(yaw_goal) * dir.z - cosf(yaw_goal) * dir.x) > 0 ? 1.0f : -1.0f;
+
+		float heading = atan2f(dir.z, -dir.x);
+		yaw_goal = yaw + remainderf(heading - yaw, 2.0f * PI);
+
+		// Canonical reference (doesn't flip when remainderf wraps)
+		float cross = sinf(heading) * dir.z - cosf(heading) * dir.x;
+		//spin_sign = (cross >= 0.0f) ? 1.0f : -1.0f;
+		spin_sign = 1.0f;
+
+		tilt_amp = rand_signed() * TILT_MAX;
+		curve = rand_signed() * CURVE_MAX;
+		s = 0.0f;
+		age = 0.0f;
+		moving = true;
+	}
+
+	float tilt = 0.0f;
+	egg_pos->y = REST_Y;
+
+	if (moving) {
+		// damped spring toward the target: soft start, long slow-down, small rock back
+		float prev = s;
+		v += (PUSH_SPEED * PUSH_SPEED * (1.0f - s) - 2.0f * SETTLE * PUSH_SPEED * v) * dt;
+		s += v * dt;
+		age += dt;
+
+		// roll angle follows distance travelled, so spin always matches movement
+		spin += spin_sign * (s - prev) * Vector3Distance(start, target) / ROLL_RADIUS;
+		yaw += (yaw_goal - yaw) * (1.0f - expf(-12.0f * dt));
+		tilt = tilt_amp * expf(-3.5f * age) * sinf(12.0f * age);
+
+		base = Vector3Lerp(start, target, s);
+		float bend = curve * sinf(PI * Clamp(s, 0.0f, 1.0f));
+		egg_pos->x = base.x + dir.z * bend;
+		egg_pos->z = base.z - dir.x * bend;
+		egg_pos->y += fabsf(sinf(tilt)) * HALF_LENGTH;
+
+		if (age > 1.5f && fabsf(1.0f - s) < 0.002f && fabsf(v) < 0.02f) {
+			moving = false;
+			v = 0.0f;
+			egg_pos->x = target.x;
+			egg_pos->z = target.z;
+		}
+	}
+
+	Quaternion pose = QuaternionMultiply(
+		QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, yaw),
+		QuaternionMultiply(
+			QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, tilt),
+			QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, spin)));
+
+	// If your mesh stands upright (long axis = Y), put your -90 degree X correction here.
+	Quaternion model_fix = QuaternionIdentity();
+
+	Matrix m = MatrixScale(0.3f, 0.3f, 0.3f);
+	m = MatrixMultiply(m, QuaternionToMatrix(QuaternionMultiply(pose, model_fix)));
+	m = MatrixMultiply(m, MatrixTranslate(egg_pos->x, egg_pos->y, egg_pos->z));
+	*transform = m;
+}
+*/
+
+static void egg_movement(Matrix *transform, Vector3 *egg_pos, Vector3 player_pos) {
+	// ---- match these two to your egg mesh ----
+	// model_fix must lay the egg along Z with the POINTY end toward +Z. Use exactly one line.
+	const Quaternion model_fix = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, PI/2);    // mesh stands upright (long axis Y)
+	//const Quaternion model_fix = QuaternionIdentity();                                 // long axis is already Z
+	//const Quaternion model_fix = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -PI/2); // long axis is X
+	const Vector3 mesh_centre = { 0.0f, 0.0f, 0.0f }; // only change if the mesh origin isn't the egg's middle
+
+	// false: the egg never turns to face a push. It rolls sideways and tumbles lengthways.
+	// true: it gradually swivels side-on to the push (the previous behaviour).
+	const bool  swivel    = false;
+
+	const float rest_dip  = 0.09f; // pointy end rests slightly low (radians)
+	const float turn_dist = 0.40f; // swivel distance (only used if swivel is true)
+	const float tip_freq  = 11.0f; // end-to-end wobble speed
+	const float tip_damp  = 0.18f; // end-to-end wobble fade
+
+	static bool started, moving, arrived;
+	static Vector3 last_player, start, target, pos, drawn, vel, side;
+	static float yaw, roll, flip, tip, tip_vel; // orientation is never reset, only added to
+
+	if (!started) { last_player = player_pos; started = true; } // no fake push on frame 1
+
+	float dt = fminf(GetFrameTime(), 0.05f);
+
+	bool touching = fabsf(player_pos.x - egg_pos->x) < 0.4f &&
+	                fabsf(player_pos.z - egg_pos->z) < 0.4f;
+
+	Vector3 move = Vector3Subtract(player_pos, last_player);
+	Vector3 push = {
+		(float)((move.x > 1e-5f) - (move.x < -1e-5f)),
+		0.0f,
+		(float)((move.z > 1e-5f) - (move.z < -1e-5f))
+	};
+	last_player = player_pos;
+
+	// at rest, follow egg_pos in case other code moved the egg (level reset etc.)
+	if (!moving) pos = drawn = (Vector3){ egg_pos->x, 0.0f, egg_pos->z };
+
+	if (touching && (push.x != 0.0f || push.z != 0.0f) && (!moving || arrived)) {
+		target = Vector3Add(moving ? target : pos, push);
+		start = pos;
+		moving = true;
+		arrived = false;
+
+		// "side" is where the pointy end sits, sideways to this push: the path curves away from it
+		Vector3 d = Vector3Normalize(Vector3Subtract(target, start));
+		if (swivel) {
+			float turn = remainderf(atan2f(d.z, -d.x) - yaw, PI);
+			side = (Vector3){ sinf(yaw + turn), 0.0f, cosf(yaw + turn) };
+			yaw += Clamp(turn, -0.01f, 0.01f); // tiny nudge: an end-on push swivels that same way
+		} else {
+			Vector3 nose = Vector3Scale((Vector3){ sinf(yaw), 0.0f, cosf(yaw) }, cosf(flip));
+			side = Vector3Subtract(nose, Vector3Scale(d, Vector3DotProduct(nose, d)));
+		}
+	}
+
+	// small fixed-size steps, so it behaves the same at any frame rate
+	int steps = 1 + (int)(dt * 240.0f);
+	float h = dt / steps;
+
+	for (int i = 0; i < steps; i++) {
+		// end-to-end wobble
+		tip_vel -= (tip_freq * tip_freq * tip + 2.0f * tip_damp * tip_freq * tip_vel) * h;
+		tip += tip_vel * h;
+
+		if (!moving) continue;
+
+		// roll to the target, then rock back and forth over it
+		float freq = arrived ? PUSH_SPEED * 1.7f : PUSH_SPEED;
+		float damp = arrived ? SETTLE * 0.4f : 0.6f;
+		vel.x += (freq * freq * (target.x - pos.x) - 2.0f * damp * freq * vel.x) * h;
+		vel.z += (freq * freq * (target.z - pos.z) - 2.0f * damp * freq * vel.z) * h;
+		pos.x += vel.x * h;
+		pos.z += vel.z * h;
+
+		Vector3 seg = Vector3Subtract(target, start);
+		float progress = Vector3DotProduct(Vector3Subtract(pos, start), seg) / Vector3DotProduct(seg, seg);
+		if (!arrived && progress >= 1.0f) { // got there: start settling
+			arrived = true;
+			tip_vel = -TILT_MAX * tip_freq * (0.7f + 0.1f * rand_signed()); // pointy end bobs
+		}
+
+		// an egg rolls in a curve around its pointy end
+		float arc = arrived ? 0.0f : sinf(PI * Clamp(progress, 0.0f, 1.0f));
+		float bend = CURVE_MAX * arc * arc;
+		Vector3 next = { pos.x - side.x * bend, 0.0f, pos.z - side.z * bend };
+
+		// rotate only as far as the egg really travelled
+		if (swivel) {
+			float dx = next.x - drawn.x, dz = next.z - drawn.z;
+			float dist = sqrtf(dx * dx + dz * dz);
+			if (dist > 1e-7f) {
+				yaw += remainderf(atan2f(dz, -dx) - yaw, PI) * (1.0f - expf(-dist / turn_dist));
+				roll += (dz * sinf(yaw) - dx * cosf(yaw)) / ROLL_RADIUS;
+			}
+		} else {
+			// travel along the egg tumbles it (half a turn per square), travel across it rolls it
+			float dx = vel.x * h, dz = vel.z * h;
+			flip += (dx * sinf(yaw) + dz * cosf(yaw)) * PI;
+			roll += (dz * sinf(yaw) - dx * cosf(yaw)) * cosf(flip) / ROLL_RADIUS;
+		}
+		drawn = next;
+
+		if (arrived && Vector3Distance(pos, target) < 0.001f && Vector3Length(vel) < 0.01f) {
+			moving = false;
+			vel = (Vector3){ 0 };
+			pos = drawn = target;
+			flip = roundf(flip / PI) * PI; // lie exactly flat
+		}
+	}
+
+	yaw = remainderf(yaw, 2.0f * PI);
+	roll = remainderf(roll, 2.0f * PI);
+	flip = remainderf(flip, 2.0f * PI);
+
+	egg_pos->x = drawn.x;
+	egg_pos->z = drawn.z;
+	egg_pos->y = REST_Y + HALF_LENGTH * sinf(tip) * sinf(tip)
+	           + 0.3f * REST_Y * sinf(flip) * sinf(flip); // rise while standing on end mid-tumble
+
+	Quaternion pose = QuaternionMultiply(
+		QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, yaw),
+		QuaternionMultiply(
+			QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, flip + cosf(flip) * (rest_dip + tip)),
+			QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, roll)));
+
+	Matrix m = MatrixMultiply(MatrixTranslate(-mesh_centre.x, -mesh_centre.y, -mesh_centre.z),
+	                          MatrixScale(0.3f, 0.3f, 0.3f));
+	m = MatrixMultiply(m, QuaternionToMatrix(QuaternionMultiply(pose, model_fix)));
+	m = MatrixMultiply(m, MatrixTranslate(egg_pos->x, egg_pos->y, egg_pos->z));
+	*transform = m;
+}
 
 void update_physics(Level *level) {
 	Physics *physics = &level->physics;
@@ -221,32 +455,16 @@ void update_physics(Level *level) {
 
 	Quaternion q = { 0 };
 
-	level->entities[1].world_pos.y = pos[1];
+	//level->entities[1].world_pos.y = pos[1];
 
-    static double accumulator = 0.0;
+	egg_movement(
+		&level->entities[1].model.transform,
+		&level->entities[1].world_pos,
+		level->entities[0].world_pos
+	);
 
-    // Frame time, scaled and clamped
-    double frame = GetFrameTime() * TIME_SCALE;
-    if (frame > MAX_FRAME_TIME) frame = MAX_FRAME_TIME;
-    accumulator += frame;
-
-    // Run as many fixed steps as the elapsed time allows
-    //while (accumulator >= PHYSICS_DT) {
-		egg_movement(
-			&level->entities[1].model.transform,
-			&level->entities[1].world_pos,
-			&q,
-			level->entities[0].world_pos,
-			q,
-			physics->body
-		);
-
-		// PHYSICS UPDATE!
-		dSpaceCollide(physics->space, physics, &collision_callback);
-		dWorldQuickStep(physics->world, (dReal)1.0f / (dReal)FPS);
-		//dWorldQuickStep(physics->world, PHYSICS_DT);
-		dJointGroupEmpty(physics->contact_group);
-
-        accumulator -= PHYSICS_DT;
-	//}
+	// PHYSICS UPDATE!
+	dSpaceCollide(physics->space, physics, &collision_callback);
+	dWorldQuickStep(physics->world, (dReal)1.0f / (dReal)FPS);
+	dJointGroupEmpty(physics->contact_group);
 }
