@@ -457,11 +457,17 @@ void update_physics(Level *level) {
 
 	//level->entities[1].world_pos.y = pos[1];
 
-	egg_movement(
-		&level->entities[1].model.transform,
-		&level->entities[1].world_pos,
-		level->entities[0].world_pos
-	);
+	for (int i = 0; i < level->entity_count; i++) {
+		int player_id = get_player_id(*level);
+
+		if (level->entities[i].type == EGG) {
+			egg_movement(
+				&level->entities[i].model.transform,
+				&level->entities[i].world_pos,
+				level->entities[player_id].world_pos
+			);
+		}
+	}
 
 	// PHYSICS UPDATE!
 	dSpaceCollide(physics->space, physics, &collision_callback);

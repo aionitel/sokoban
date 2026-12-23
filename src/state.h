@@ -26,6 +26,8 @@ typedef struct Entity {
 	Texture2D texture;
 	ModelAnimation *animations;
 	int current_index;
+
+	bool started, moving, arrived;
 } Entity;
 
 typedef struct Level {

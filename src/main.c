@@ -111,6 +111,18 @@ static float lerp_angle(float start, float target, float progress) {
     return start + diff * progress;
 }
 
+int get_player_id(Level level) {
+	for (int i = 0; i < level.entity_count; i++) {
+		if (level.entities[i].type == PLAYER) return i;
+	}
+}
+
+int get_entity_id(Level level, EntityType type) {
+	for (int i = 0; i < level.entity_count; i++) {
+		if (level.entities[i].type == type) return i;
+	}
+}
+
 static Camera3D create_camera(Level level) {
 	const float camera_distance = 5.0f;
 	const float camera_height = 7.0f;
@@ -178,7 +190,7 @@ void draw_tile(float x, float z, Model cube_model, Model grass_model) {
 	}
 }
 
-static void player_movement(Level level, Camera3D camera, Vector3 *pos, float *rot, int *index, GameCameraMode camera_mode) {
+static void player_movement(Level *level, Camera3D camera, GameCameraMode camera_mode) {
     static bool is_moving = false;
     static Vector3 start_pos = { 0 };
     static Vector3 target_pos = { 0 };
@@ -188,6 +200,11 @@ static void player_movement(Level level, Camera3D camera, Vector3 *pos, float *r
     
     static int current_key = 0; 
     const float move_speed = 4.0f; 
+
+	int id = get_player_id(*level);
+	Vector3 *pos = &level->entities[id].world_pos;
+	float *rot = &level->entities[id].rotation.y;
+	int *index = &level->entities[id].current_index;
 
     if (is_moving) {
 		*index = 11;
@@ -260,8 +277,8 @@ static void player_movement(Level level, Camera3D camera, Vector3 *pos, float *r
             
 			if (target_pos.x < 0.0f) return;
 			if (target_pos.z < 0.0f) return;
-			if (target_pos.x > level.grid_size.x - 1) return;
-			if (target_pos.z > level.grid_size.y - 1) return;
+			if (target_pos.x > level->grid_size.x - 1) return;
+			if (target_pos.z > level->grid_size.y - 1) return;
 
             start_rot_y = *rot;
             target_rot_y = target_rots[pressed_index];
@@ -286,75 +303,49 @@ void load_level(Level *level, const char *level_name) {
 	Vector2 player_pos = Vector2Zero();
 	Vector2 egg_pos = Vector2Zero();
 	while (fgets(data, sizeof(data), f) != NULL) {
-		y++;
 		size_t len = strlen(data);
 		if (len > 0) x = (int)(len - 1);
 		
 		for (int i = 0; data[i] != '\0'; i++) {
 			char c = data[i];
-			if (c == '$') {
-				egg_pos.x = i;
-				egg_pos.y = y - 1;
-			} else if (c == '@') {
-				player_pos.x = i;
-				player_pos.y = y - 1;
+			if (c == '@') {
+				int count = level->entity_count;
+				level->entities[count].type = PLAYER;
+				level->entities[count].start_pos.x = i;
+				level->entities[count].start_pos.z = y;
+				level->entities[count].world_pos.x = i;
+				level->entities[count].world_pos.z = y;
+				level->entities[count].scale = 0.55f;
+
+				level->entity_count++;
+			} else if (c == '$') {
+				int count = level->entity_count;
+				level->entities[count].type = EGG;
+				level->entities[count].start_pos.x = i;
+				level->entities[count].start_pos.y = 0.15f;
+				level->entities[count].start_pos.z = y;
+				level->entities[count].world_pos.x = i;
+				level->entities[count].world_pos.y = 0.15f;
+				level->entities[count].world_pos.z = y;
+				level->entities[count].scale = 0.3f;
+
+				level->entity_count++;
 			}
 		}
+
+		y++;
 	}
 
 	level->grid_size.x = x;
 	level->grid_size.y = y;
 
-	level->entities[0].type = PLAYER;
-	level->entities[0].start_pos.x = player_pos.x;
-	level->entities[0].start_pos.z = player_pos.y;
-	level->entities[0].world_pos.x = player_pos.x;
-	level->entities[0].world_pos.z = player_pos.y;
-	level->entities[0].scale = 0.55f;
-
-	level->entities[1].type = EGG;
-	level->entities[1].start_pos.x = egg_pos.x;
-	level->entities[1].start_pos.y = 0.15f;
-	level->entities[1].start_pos.z = egg_pos.y;
-	level->entities[1].world_pos.x = egg_pos.x;
-	level->entities[1].world_pos.y = 0.15f;
-	level->entities[1].world_pos.z = egg_pos.y;
-	level->entities[1].scale = 0.3f;
-
 	fclose(f);
 }
 
 static void init_entities(State *state) {
-	Entity *e = &state->level.entities[0];
-
-	const char *model_path = "res/chicken/chicken_mat.glb";
-	Model model = LoadModel(model_path);
-	//assert(IsModelReady(model));
-	const Color orange = (Color){255, 130, 0, 255};
-	model.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = GOLD;
-	model.materials[1].maps[MATERIAL_MAP_DIFFUSE].color = orange;
-	model.materials[2].maps[MATERIAL_MAP_DIFFUSE].color = orange;
-	model.materials[3].maps[MATERIAL_MAP_DIFFUSE].color = BLACK;
-	model.materials[4].maps[MATERIAL_MAP_DIFFUSE].color = RED;
-
-	int anim_count = 0;
-	ModelAnimation *animations = LoadModelAnimations(model_path, &anim_count);
-	//assert(IsModelAnimationValid(model, *animations));
-	for (int i = 0; i < anim_count; i++) {
-		printf("ANIM %s\n", animations[i].name);
-	}
-
 	Shader shader = LoadShader("res/shaders/light.vs", "res/shaders/toon.fs");
-	//assert(IsShaderReady(shader));
+	assert(IsShaderReady(shader));
 	state->level.light.shader = shader;
-	for (int i = 0; i < model.materialCount; i++) {
-		model.materials[i].shader = shader;
-	}
-
-	e->model = model;
-	e->animations = animations;
-	e->current_index = 6; // Idle animation to start.
-	state->level.entity_count++;
 
 	Model cube_model = LoadModelFromMesh(GenMeshCube(TILE_SIZE - 0.0, 0.1f, TILE_SIZE - 0.0));
 	for (int i = 0; i < cube_model.materialCount; i++) {
@@ -383,21 +374,50 @@ static void init_entities(State *state) {
 	}
 	state->level.grass_model = grass_model;
 
-	const char *egg_model_path = "res/egg/egg.obj";
-	const char *egg_texture_path = "res/egg/egg.png";
-	Model egg_model = LoadModel(egg_model_path);
-	assert(IsModelReady(egg_model));
-	Texture2D egg_texture = LoadTexture(egg_texture_path);
-	assert(IsTextureReady(egg_texture));
+	for (int i = 0; i < state->level.entity_count; i++) {
+		Entity *e = &state->level.entities[i];
 
-	for (int i = 0; i < egg_model.materialCount; i++) {
-		egg_model.materials[i].maps[MATERIAL_MAP_DIFFUSE].texture = egg_texture;
-		egg_model.materials[i].shader = shader;
+		if (e->type == PLAYER) {
+			const char *model_path = "res/chicken/chicken_mat.glb";
+			Model model = LoadModel(model_path);
+			assert(IsModelReady(model));
+			const Color orange = (Color){255, 130, 0, 255};
+			model.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = GOLD;
+			model.materials[1].maps[MATERIAL_MAP_DIFFUSE].color = orange;
+			model.materials[2].maps[MATERIAL_MAP_DIFFUSE].color = orange;
+			model.materials[3].maps[MATERIAL_MAP_DIFFUSE].color = BLACK;
+			model.materials[4].maps[MATERIAL_MAP_DIFFUSE].color = RED;
+
+			int anim_count = 0;
+			ModelAnimation *animations = LoadModelAnimations(model_path, &anim_count);
+			assert(IsModelAnimationValid(model, *animations));
+			for (int i = 0; i < anim_count; i++) {
+				printf("ANIM %s\n", animations[i].name);
+			}
+			for (int i = 0; i < model.materialCount; i++) {
+				model.materials[i].shader = shader;
+			}
+
+			e->model = model;
+			e->animations = animations;
+			e->current_index = 6; // Idle animation to start.
+		} else if (e->type == EGG) {
+			const char *egg_model_path = "res/egg/egg.obj";
+			const char *egg_texture_path = "res/egg/egg.png";
+			Model egg_model = LoadModel(egg_model_path);
+			assert(IsModelReady(egg_model));
+			Texture2D egg_texture = LoadTexture(egg_texture_path);
+			assert(IsTextureReady(egg_texture));
+
+			for (int i = 0; i < egg_model.materialCount; i++) {
+				egg_model.materials[i].maps[MATERIAL_MAP_DIFFUSE].texture = egg_texture;
+				egg_model.materials[i].shader = shader;
+			}
+
+			Entity *egg = &state->level.entities[i];
+			egg->model = egg_model;
+		}
 	}
-
-	Entity *egg = &state->level.entities[1];
-	egg->model = egg_model;
-	state->level.entity_count++;
 }
 
 static void init(State *state) {
@@ -519,14 +539,9 @@ static void update(State *state) {
 
 	if (state->camera_mode) update_camera(&state->camera);
 
-	Entity *player = &state->level.entities[0];
-
-	player_movement(state->level, state->camera, &player->world_pos, &player->rotation.y, &player->current_index, state->camera_mode);
-	player_animation(
-		&state->level.entities[0].model, 
-		state->level.entities[0].animations, 
-		state->level.entities[0].current_index
-	);
+	int player_id = get_player_id(state->level);
+	player_movement(&state->level, state->camera, state->camera_mode);
+	player_animation(&state->level.entities[player_id]);
 
 	update_light(&state->level.light, &state->level);
 	update_physics(&state->level);

@@ -1,7 +1,19 @@
 #include "pch.h"
 #include "settings.h"
+#include "state.h"
 
-void player_animation(Model *model, ModelAnimation *animations, int index) {
+void player_animation(Entity *e) {
+	/*
+	int id = get_player_id(*level);
+	Model *model = &level->entities[id].model;
+	ModelAnimation *animations = level->entities[id].animations;
+	int index = level->entities[id].current_index;
+	*/
+
+	Model *model = &e->model;
+	ModelAnimation *animations = e->animations;
+	int index = e->current_index;
+
     float dt = GetFrameTime();
 
     static bool anim_transition = false;
