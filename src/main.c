@@ -441,7 +441,6 @@ static void init(State *state) {
 	state->camera = create_camera(state->level);
 	init_entities(state);
 	init_light(&state->level.light);
-	init_physics(&state->level);
 }
 
 void update_camera(Camera3D *camera) {
@@ -531,10 +530,11 @@ static void update(State *state) {
 	}
 	if (IsKeyPressed(KEY_M)) state->level.show_meshes = !state->level.show_meshes;
 	if (IsKeyPressed(KEY_R)) {
-		state->level.entities[0].world_pos = state->level.entities[0].start_pos;
-		state->level.entities[1].world_pos = state->level.entities[1].start_pos;
+		for (int i = 0; i < state->level.entity_count; i++) {
+			state->level.entities[i].world_pos = state->level.entities[i].start_pos;
 
-		state->level.entities[0].rotation = Vector3Zero();
+			state->level.entities[i].rotation = Vector3Zero();
+		}
 	}
 
 	if (state->camera_mode) update_camera(&state->camera);
