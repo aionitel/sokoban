@@ -28,6 +28,8 @@ typedef struct Entity {
 	int current_index;
 
 	bool started, moving, arrived;
+	Vector3 last_player, start, target, pos, drawn, vel, side;
+	float yaw, roll, flip, tip, tip_vel; // orientation is never reset, only added to
 } Entity;
 
 typedef struct Level {
