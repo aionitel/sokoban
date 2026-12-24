@@ -95,6 +95,76 @@ Mesh GenMeshGrass(float width, float height) {
     return mesh;
 }
 
+void DrawCubeTexture(Texture2D texture, Vector3 position, Vector3 rotation, float width, float height, float length) {
+    const Color color = WHITE;
+
+    // Set desired texture
+    rlSetTexture(texture.id);
+    SetTextureWrap(texture, TEXTURE_WRAP_CLAMP);
+    SetTextureFilter(texture, TEXTURE_FILTER_POINT);
+
+    rlPushMatrix();  // Save the current transformation matrix
+
+        // Move cube to its position
+        rlTranslatef(position.x, position.y, position.z);
+
+        // Apply rotation (in degrees)
+        rlRotatef(rotation.x, 1, 0, 0);  // Rotate around X-axis
+        rlRotatef(rotation.y, 0, 1, 0);  // Rotate around Y-axis
+        rlRotatef(rotation.z, 0, 0, 1);  // Rotate around Z-axis
+
+        // Begin drawing the cube
+        rlBegin(RL_QUADS);
+        rlColor4ub(color.r, color.g, color.b, color.a);
+
+        // Front Face
+        rlNormal3f(0.0f, 0.0f, 1.0f);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f(-width/2, -height/2, length/2);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f( width/2, -height/2, length/2);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f( width/2,  height/2, length/2);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f(-width/2,  height/2, length/2);
+
+        // Back Face
+        rlNormal3f(0.0f, 0.0f, -1.0f);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f(-width/2, -height/2, -length/2);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f(-width/2,  height/2, -length/2);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f( width/2,  height/2, -length/2);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f( width/2, -height/2, -length/2);
+
+        // Top Face
+        rlNormal3f(0.0f, 1.0f, 0.0f);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f(-width/2, height/2, -length/2);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f(-width/2, height/2, length/2);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f( width/2, height/2, length/2);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f( width/2, height/2, -length/2);
+
+        // Bottom Face
+        rlNormal3f(0.0f, -1.0f, 0.0f);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f(-width/2, -height/2, -length/2);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f( width/2, -height/2, -length/2);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f( width/2, -height/2, length/2);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f(-width/2, -height/2, length/2);
+
+        // Right Face
+        rlNormal3f(1.0f, 0.0f, 0.0f);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f(width/2, -height/2, -length/2);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f(width/2,  height/2, -length/2);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f(width/2,  height/2,  length/2);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f(width/2, -height/2,  length/2);
+
+        // Left Face
+        rlNormal3f(-1.0f, 0.0f, 0.0f);
+        rlTexCoord2f(0.0f, 0.0f); rlVertex3f(-width/2, -height/2, -length/2);
+        rlTexCoord2f(1.0f, 0.0f); rlVertex3f(-width/2, -height/2,  length/2);
+        rlTexCoord2f(1.0f, 1.0f); rlVertex3f(-width/2,  height/2,  length/2);
+        rlTexCoord2f(0.0f, 1.0f); rlVertex3f(-width/2,  height/2, -length/2);
+
+        rlEnd();
+
+    rlPopMatrix(); // Restore the previous transformation matrix
+    rlSetTexture(0);
+}
+
 void print_vector2(Vector2 v) {
     printf("Vector2: { x: %.3f, y: %.3f }\n", v.x, v.y);
 }
@@ -141,11 +211,37 @@ static Camera3D create_camera(Level level) {
 	return camera;
 }
 
-void draw_tile(float x, float z, Model cube_model, Model grass_model) {
+static Texture2D load_low_res(const char *file, int size) {
+	Image img = LoadImage(file);
+	ImageResize(&img, size, size);      // smooth; use ImageResizeNN for harsher pixels
+	Texture2D tex = LoadTextureFromImage(img);
+	UnloadImage(img);                   // the texture is already on the GPU
+	SetTextureFilter(tex, TEXTURE_FILTER_POINT);  // keeps pixels crisp
+	return tex;
+}
+
+static Vector3 random_tile_rotation() {
+	const float angles[3] = { 90.0f, -90.0f, 180.0f };
+	return (Vector3){ 0.0f, angles[GetRandomValue(0, 2)], 0.0f };  // degrees
+}
+
+static void draw_tile(float x, float z, Model cube_model, Model grass_model, Texture2D mud_texture) {
 	const Color outline_color = LIME;
 	const Color tile_color = DARKGREEN;
 	const Color grass_color = GREEN;
 
+	DrawCubeTexture(
+		mud_texture,
+		(Vector3){ 
+			x * TILE_SIZE,
+			-0.05f,
+			z * TILE_SIZE
+		},
+		Vector3Zero(),
+		1, 0.01, 1
+	);
+		
+		/*
 	DrawModel(
 		cube_model,
 		(Vector3){ 
@@ -155,6 +251,7 @@ void draw_tile(float x, float z, Model cube_model, Model grass_model) {
 		},
 		0.99f, tile_color
 	);
+	*/
 
 	int seed = (int)((int)x * 73856093 ^ (int)z * 19349663);
 	
@@ -344,6 +441,7 @@ void load_level(Level *level, const char *level_name) {
 
 static void init_entities(State *state) {
 	Shader shader = LoadShader("res/shaders/light.vs", "res/shaders/toon.fs");
+	//Shader shader = LoadShader(0, 0);
 	assert(IsShaderReady(shader));
 	state->level.light.shader = shader;
 
@@ -373,6 +471,16 @@ static void init_entities(State *state) {
 		grass_model.materials[i].shader = grass_shader;
 	}
 	state->level.grass_model = grass_model;
+
+	Texture2D mud_t = LoadTexture("res/mud.png");
+	assert(IsTextureReady(mud_t));
+	/*
+	for (int i = 0; i < mud_t.materialCount; i++) {
+		//mud_t.materials[i].maps[MATERIAL_MAP_DIFFUSE].texture = mud;
+		mud_t.materials[i].shader = mud_shader;
+	}
+	*/
+	state->level.mud_texture = mud_t;
 
 	for (int i = 0; i < state->level.entity_count; i++) {
 		Entity *e = &state->level.entities[i];
@@ -583,7 +691,7 @@ void draw(Level level) {
 	}
 	for (int x = 0; x < level.grid_size.x; x++) {
 		for (int z = 0; z < level.grid_size.y; z++) {
-			draw_tile(x, z, level.cube_model, level.grass_model);
+			//draw_tile(x, z, level.cube_model, level.grass_model, level.mud_texture);
 		}
 	}
 }
@@ -604,7 +712,19 @@ int main() {
 
 			BeginMode3D(state.camera);
 				draw(state.level);
-				//draw_capsule(state.level.physics.geom, state.level.entities[1].world_pos);
+
+				BeginShaderMode(state.level.light.shader);
+        			SetShaderValueMatrix(state.level.light.shader, GetShaderLocation(state.level.light.shader, "matModel"), MatrixIdentity());
+        			SetShaderValueMatrix(state.level.light.shader, GetShaderLocation(state.level.light.shader, "matNormal"), MatrixIdentity());
+
+	Level level = state.level;
+	for (int x = 0; x < level.grid_size.x; x++) {
+		for (int z = 0; z < level.grid_size.y; z++) {
+			draw_tile(x, z, level.cube_model, level.grass_model, level.mud_texture);
+		}
+	}
+
+				EndShaderMode();
 			EndMode3D();
 		EndDrawing();
 	}

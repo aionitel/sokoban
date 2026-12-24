@@ -41,6 +41,7 @@ typedef struct Level {
 
 	Model cube_model;
 	Model grass_model;
+	Texture2D mud_texture;
 
 	Light light;
 	Physics physics;

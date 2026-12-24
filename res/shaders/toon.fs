@@ -59,7 +59,7 @@ float toonBands(float value) {
         edge = smoothstep(1.0 - w, 1.0, f);
     }
 
-    return clamp((band + edge) / TOON_LEVELS, 0.0, 1.0);
+    return clamp((band + edge) / (TOON_LEVELS - 0.5), 0.0, 1.0);
 }
 
 void main() {
@@ -67,7 +67,10 @@ void main() {
     float ambient = 0.6;
     float diffuseStrength = 0.5;            // Lowered so lit areas don't blow out (ambient + diffuse <= 1.0)
 
-    vec3 N = normalize(normal);
+    //vec3 N = normalize(normal);
+	vec3 N = dot(normal, normal) > 0.001
+       ? normalize(normal)
+       : normalize(cross(dFdx(worldPos), dFdy(worldPos)));
 
     // 3. Toon diffuse: Lambert term quantized into bands instead of a smooth gradient
     float ndl = max(dot(N, light_dir), 0.0);
